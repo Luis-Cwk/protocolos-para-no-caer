@@ -1,0 +1,1856 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Escultura Generativa - 1M Partículas</title>
+  <style>
+    :root {
+      --glass-bg: rgba(255, 255, 255, 0.08);
+      --glass-border: rgba(255, 255, 255, 0.15);
+      --text-main: #ffffff;
+      --text-dim: rgba(255, 255, 255, 0.35);
+      --ui-offset: clamp(10px, 3.6vw, 32px);
+      --ui-radius: clamp(10px, 3vw, 16px);
+      --ui-scale: 1;
+      --ui-inline-space: calc(100vw - (var(--ui-offset) * 2) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      --ui-block-space: calc(100vh - (var(--ui-offset) * 2) - env(safe-area-inset-bottom, 0px));
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #000;
+      color: var(--text-main);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #container {
+      position: fixed;
+      inset: 0;
+    }
+
+    .title-overlay {
+      position: absolute;
+      top: var(--ui-offset);
+      left: var(--ui-offset);
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .title-overlay h1 {
+      font-size: clamp(1rem, 4.8vw, 1.8rem);
+      font-weight: 200;
+      letter-spacing: -1px;
+      opacity: 0.75;
+      text-transform: uppercase;
+    }
+
+    .title-overlay h1 span {
+      font-weight: 700;
+    }
+
+    .title-overlay p {
+      font-size: clamp(0.55rem, 1.9vw, 0.65rem);
+      letter-spacing: clamp(1.5px, 1.1vw, 3px);
+      opacity: 0.35;
+      margin-top: 4px;
+    }
+
+    .controls-panel {
+      position: absolute;
+      bottom: calc(var(--ui-offset) + env(safe-area-inset-bottom, 0px));
+      right: calc(var(--ui-offset) + env(safe-area-inset-right, 0px));
+      width: min(260px, calc(var(--ui-inline-space) / var(--ui-scale)));
+      display: flex;
+      flex-direction: column;
+      gap: clamp(8px, 2.6vw, 12px);
+      transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 100;
+      max-height: min(620px, calc(var(--ui-block-space) / var(--ui-scale)));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 2px;
+      transform-origin: bottom right;
+      transform: scale(var(--ui-scale));
+    }
+
+    .controls-panel::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .controls-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 4px;
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--ui-radius);
+      padding: clamp(12px, 3.8vw, 20px);
+    }
+
+    .control-group {
+      margin-bottom: clamp(10px, 2.6vw, 16px);
+    }
+
+    .control-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .label {
+      font-size: clamp(8px, 2.2vw, 9px);
+      text-transform: uppercase;
+      letter-spacing: clamp(1px, 0.8vw, 2px);
+      opacity: 0.45;
+      display: block;
+      margin-bottom: clamp(6px, 1.8vw, 8px);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.15);
+      appearance: none;
+      outline: none;
+      border-radius: 2px;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: clamp(8px, 2.8vw, 10px);
+      height: clamp(8px, 2.8vw, 10px);
+      background: #fff;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .button-row {
+      display: flex;
+      gap: clamp(6px, 2vw, 8px);
+    }
+
+    .btn {
+      flex: 1;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      color: #fff;
+      padding: clamp(8px, 2.8vw, 10px);
+      border-radius: clamp(8px, 2.8vw, 10px);
+      font-size: clamp(9px, 2.4vw, 10px);
+      font-weight: 600;
+      letter-spacing: clamp(0.8px, 0.45vw, 1px);
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      transform: translateY(-1px);
+    }
+
+    .ui-toggle {
+      position: absolute;
+      bottom: calc(var(--ui-offset) + env(safe-area-inset-bottom, 0px));
+      left: calc(var(--ui-offset) + env(safe-area-inset-left, 0px));
+      background: transparent;
+      border: none;
+      color: var(--text-dim);
+      font-size: clamp(8px, 2.2vw, 9px);
+      letter-spacing: clamp(1px, 0.8vw, 2px);
+      cursor: pointer;
+      z-index: 100;
+      opacity: 0;
+      transition: opacity 0.22s ease, color 0.22s ease;
+    }
+
+    .ui-toggle:hover,
+    .ui-toggle:focus-visible {
+      opacity: 1;
+      color: #fff;
+    }
+
+    @media (hover: none),
+    (pointer: coarse) {
+      .ui-toggle {
+        opacity: 1;
+      }
+    }
+
+    .hidden {
+      opacity: 0;
+      transform: translateY(15px) scale(var(--ui-scale));
+      pointer-events: none;
+    }
+
+    .loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(10px, 2.8vw, 12px);
+      letter-spacing: clamp(2px, 1.2vw, 3px);
+      opacity: 0.5;
+      z-index: 200;
+    }
+
+    .loading.done {
+      opacity: 0;
+      transition: opacity 1s;
+    }
+
+    @media (max-height: 540px) {
+      .controls-panel {
+        width: min(220px, calc(var(--ui-inline-space) / var(--ui-scale)));
+        max-height: min(430px, calc(var(--ui-block-space) / var(--ui-scale)));
+      }
+    }
+
+    @media (max-width: 420px),
+    (max-height: 460px) {
+      .button-row {
+        flex-direction: column;
+      }
+    }
+
+    body.ui-compact .controls-panel {
+      width: min(232px, calc(var(--ui-inline-space) / var(--ui-scale)));
+    }
+
+    body.ui-tiny .controls-panel {
+      width: min(208px, calc(var(--ui-inline-space) / var(--ui-scale)));
+    }
+  </style>
+</head>
+
+<body>
+  <div id="container"></div>
+  <div class="loading" id="loading">LOADING...</div>
+  <div class="controls-panel hidden" id="controlsPanel">
+    <div class="glass-card">
+      <div class="control-group">
+        <label class="label">Layer Separation</label>
+        <input type="range" id="separation" min="0.5" max="5" step="0.1" value="2.0">
+      </div>
+      <div class="control-group">
+        <label class="label">Rotation Speed</label>
+        <input type="range" id="rotationSpeed" min="0" max="2" step="0.05" value="0.35">
+      </div>
+      <div class="control-group">
+        <label class="label">Pixel Dispersion</label>
+        <input type="range" id="dispersion" min="0" max="3" step="0.1" value="0.45">
+      </div>
+      <div class="control-group">
+        <label class="label">Wave Intensity</label>
+        <input type="range" id="waveIntensity" min="0" max="2" step="0.1" value="0.45">
+      </div>
+    </div>
+    <div class="button-row">
+      <button class="btn" id="playPauseBtn">PAUSE</button>
+      <button class="btn" id="shuffleBtn">GENERATE</button>
+    </div>
+    <div class="control-group" style="margin-top: 12px;">
+      <label class="label">Galactic Seed</label>
+      <div id="seedDisplay" style="font-size:clamp(9px, 2.7vw, 11px); font-family:monospace; color:#888;">#0000000000
+      </div>
+      <div id="seedSourceDisplay"
+        style="font-size:clamp(8px, 2.2vw, 10px); font-family:monospace; color:#7b8; margin-top:4px;">source:
+        local-preview</div>
+    </div>
+  </div>
+  <button class="ui-toggle" id="uiToggle">[ HIDE UI ]</button>
+
+  <script type="module">
+    const THREE_INSCRIPTION_ID = '0d013bb60fc5bf5a6c77da7371b07dc162ebc7d7f3af0ff3bd00ae5f0c546445i0';
+
+    async function loadThreeModule() {
+      const onChainPath = `/content/${THREE_INSCRIPTION_ID}`;
+      try {
+        return await import(onChainPath);
+      } catch (_onChainError) {
+        return await import(`https://ordinals.com${onChainPath}`);
+      }
+    }
+
+    const THREE = await loadThreeModule();
+
+    class OrbitControls { constructor(t, e) { this.camera = t, this.domElement = e, this.target = new THREE.Vector3, this.enabled = !0, this.rotateSpeed = .5, this.zoomSpeed = 1, this.isDragging = !1, this.rotateStart = new THREE.Vector2, this.rotateEnd = new THREE.Vector2, this.rotateDelta = new THREE.Vector2, e.addEventListener("mousedown", this.onMouseDown.bind(this)), e.addEventListener("mousemove", this.onMouseMove.bind(this)), e.addEventListener("mouseup", this.onMouseUp.bind(this)), e.addEventListener("wheel", this.onMouseWheel.bind(this), { passive: !1 }) } onMouseDown(t) { this.enabled && (t.preventDefault(), this.isDragging = !0, this.rotateStart.set(t.clientX, t.clientY)) } onMouseMove(t) { if (!this.enabled || !this.isDragging) return; t.preventDefault(), this.rotateEnd.set(t.clientX, t.clientY), this.rotateDelta.subVectors(this.rotateEnd, this.rotateStart); const e = this.domElement, s = 2 * Math.PI * this.rotateDelta.x / e.clientWidth * this.rotateSpeed, i = 2 * Math.PI * this.rotateDelta.y / e.clientHeight * this.rotateSpeed; this.rotateLeft(s), this.rotateUp(i), this.rotateStart.copy(this.rotateEnd), this.update() } onMouseUp() { this.isDragging = !1 } onMouseWheel(t) { if (!this.enabled) return; t.preventDefault(); const e = t.deltaY < 0 ? .9 : 1.1, s = this.camera.position.clone().sub(this.target); s.multiplyScalar(e), this.camera.position.copy(this.target.clone().add(s)), this.update() } rotateLeft(t) { const e = (new THREE.Quaternion).setFromAxisAngle(new THREE.Vector3(0, 1, 0), t); this.camera.position.sub(this.target).applyQuaternion(e).add(this.target) } rotateUp(t) { const e = (new THREE.Vector3).subVectors(this.camera.position, this.target), s = e.angleTo(this.camera.up), i = .05; s - t < i ? t = s - i : s - t > Math.PI - i && (t = s - (Math.PI - i)); const a = (new THREE.Vector3).crossVectors(this.camera.up, e).normalize(), o = (new THREE.Quaternion).setFromAxisAngle(a, t); this.camera.position.sub(this.target).applyQuaternion(o).add(this.target) } update() { this.camera.lookAt(this.target) } } const PARTICLE_COUNT = 1e6, MAX_SHADER_ARMS = 12; function mulberry32(t) { return function () { var e = t += 1831565813; return e = Math.imul(e ^ e >>> 15, 1 | e), (((e ^= e + Math.imul(e ^ e >>> 7, 61 | e)) ^ e >>> 14) >>> 0) / 4294967296 } }
+
+    const PROJECT_NAME = 'Escultura Generativa';
+    const SEED_QUERY_PARAM = 'seed';
+    const SEED_PARAM_CANDIDATES = new Set([
+      'seed',
+      'inscription',
+      'inscriptionid',
+      'inscription_id',
+      'id',
+      'mint',
+      'mintid',
+      'mint_id',
+      'token',
+      'tokenid',
+      'token_id',
+      'txid',
+      'sat',
+      'number'
+    ]);
+    const RUNTIME_SEED_KEYS = [
+      '__INSCRIPTION_ID__',
+      'INSCRIPTION_ID',
+      'inscriptionId',
+      '__MINT_ID__',
+      'MINT_ID',
+      'mintId',
+      '__TOKEN_ID__',
+      'TOKEN_ID',
+      'tokenId'
+    ];
+
+    function hashStringToUint32(value) {
+      let hash = 2166136261;
+      const text = String(value || '');
+      for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return hash >>> 0;
+    }
+
+    function cleanSeedToken(value) {
+      const token = String(value || '').trim();
+      return token.length > 0 ? token : '';
+    }
+
+    function getSeedFromUrlParams(paramString) {
+      const params = new URLSearchParams(paramString || '');
+      for (const [key, value] of params.entries()) {
+        if (!SEED_PARAM_CANDIDATES.has(String(key || '').toLowerCase())) continue;
+        const token = cleanSeedToken(value);
+        if (token) return token;
+      }
+      return '';
+    }
+
+    function getPathTail(pathname) {
+      return decodeURIComponent((String(pathname || '').split('/').filter(Boolean).pop() || '').trim());
+    }
+
+    function isUsablePathSeed(pathTail) {
+      if (!pathTail) return false;
+      const token = pathTail.toLowerCase();
+      if (token === 'content') return false;
+      if (token.endsWith('.html')) return false;
+      return true;
+    }
+
+    function getSeedFromRuntimeGlobals() {
+      for (let i = 0; i < RUNTIME_SEED_KEYS.length; i++) {
+        const key = RUNTIME_SEED_KEYS[i];
+        const token = cleanSeedToken(window[key]);
+        if (token) return token;
+      }
+      return '';
+    }
+
+    function getSeedFromReferrer() {
+      try {
+        if (!document.referrer) return '';
+        const refUrl = new URL(document.referrer);
+        const refQuerySeed = getSeedFromUrlParams(refUrl.search);
+        if (refQuerySeed) return refQuerySeed;
+
+        const refTail = getPathTail(refUrl.pathname);
+        if (isUsablePathSeed(refTail)) return refTail;
+      } catch (_error) {
+        // Ignore invalid referrer formats.
+      }
+      return '';
+    }
+
+    function isLocalPreviewContext() {
+      const protocol = String(window.location.protocol || '').toLowerCase();
+      const hostname = String(window.location.hostname || '').toLowerCase();
+      if (protocol === 'file:') return true;
+      return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+    }
+
+    function createPreviewSeedSource() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return `preview-${window.crypto.randomUUID()}`;
+      }
+      return `preview-${Date.now().toString(36)}-${Math.floor(Math.random() * 1_000_000_000).toString(36)}`;
+    }
+
+    function getSeedSourceFromContext() {
+      const directSeed = cleanSeedToken(new URLSearchParams(window.location.search).get(SEED_QUERY_PARAM));
+      if (directSeed) return directSeed;
+
+      const querySeed = getSeedFromUrlParams(window.location.search);
+      if (querySeed) return querySeed;
+
+      const hashParams = (window.location.hash || '').replace(/^#/, '');
+      const hashSeed = getSeedFromUrlParams(hashParams);
+      if (hashSeed) return hashSeed;
+
+      const runtimeSeed = getSeedFromRuntimeGlobals();
+      if (runtimeSeed) return runtimeSeed;
+
+      const pathTail = getPathTail(window.location.pathname);
+      if (isUsablePathSeed(pathTail)) return pathTail;
+
+      const referrerSeed = getSeedFromReferrer();
+      if (referrerSeed) return referrerSeed;
+
+      if (isLocalPreviewContext()) {
+        return createPreviewSeedSource();
+      }
+
+      return `${window.location.hostname}${window.location.pathname}${window.location.search}${window.location.hash}`;
+    }
+
+    function buildSeedContextReport() {
+      const queryParams = new URLSearchParams(window.location.search);
+      const directSeed = cleanSeedToken(queryParams.get(SEED_QUERY_PARAM));
+      const querySeed = getSeedFromUrlParams(window.location.search);
+      const hashParams = (window.location.hash || '').replace(/^#/, '');
+      const hashSeed = getSeedFromUrlParams(hashParams);
+      const runtimeSeed = getSeedFromRuntimeGlobals();
+      const pathTail = getPathTail(window.location.pathname);
+      const usablePathSeed = isUsablePathSeed(pathTail) ? pathTail : '';
+      const referrerSeed = getSeedFromReferrer();
+      const localPreview = isLocalPreviewContext();
+
+      return {
+        resolved_source: getSeedSourceFromContext(),
+        candidates: {
+          direct_seed_param: directSeed || null,
+          query_seed_candidate: querySeed || null,
+          hash_seed_candidate: hashSeed || null,
+          runtime_seed_candidate: runtimeSeed || null,
+          path_seed_candidate: usablePathSeed || null,
+          referrer_seed_candidate: referrerSeed || null,
+          local_preview_mode: localPreview
+        },
+        location: {
+          href: window.location.href,
+          pathname: window.location.pathname,
+          search: window.location.search,
+          hash: window.location.hash,
+          referrer: document.referrer || ''
+        }
+      };
+    }
+
+    function createRandomAuditSource(index) {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return `audit-${index}-${window.crypto.randomUUID()}`;
+      }
+      return `audit-${index}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1_000_000_000).toString(36)}`;
+    }
+
+    function runSeedCollisionAudit(sampleSize = 10000, mode = 'sequential') {
+      const total = Math.max(1, Math.min(200000, Math.floor(Number(sampleSize) || 1)));
+      const useRandom = String(mode || '').toLowerCase() === 'random';
+      const seen = new Map();
+      const collisionSamples = [];
+      let collisions = 0;
+
+      for (let i = 0; i < total; i++) {
+        const source = useRandom ? createRandomAuditSource(i) : `mint-${i}`;
+        const seed = seedSourceToUint32(source);
+        if (seen.has(seed)) {
+          collisions++;
+          if (collisionSamples.length < 10) {
+            collisionSamples.push({
+              seed_uint32: seed,
+              first_source: seen.get(seed),
+              repeated_source: source
+            });
+          }
+        } else {
+          seen.set(seed, source);
+        }
+      }
+
+      return {
+        sample_size: total,
+        mode: useRandom ? 'random' : 'sequential',
+        unique_seeds: seen.size,
+        collisions,
+        collision_rate: collisions / total,
+        collision_samples: collisionSamples
+      };
+    }
+
+    function seedSourceToUint32(seedSource) {
+      return hashStringToUint32(seedSource);
+    }
+
+    function formatSeedForName(seedNumber) {
+      return (seedNumber >>> 0).toString().padStart(10, '0');
+    }
+
+    function shortenSeedSource(seedSource) {
+      if (!seedSource) return 'local-preview';
+      const text = String(seedSource);
+      if (text.length <= 34) return text;
+      return `${text.slice(0, 16)}...${text.slice(-12)}`;
+    }
+
+    const initialSeedSource = getSeedSourceFromContext();
+    const initialSeedValue = seedSourceToUint32(initialSeedSource);
+
+    let scene, camera, renderer, clock, controls, instancedMesh;
+    let separation = 2.0, rotationSpeed = 0.35, dispersion = 0.45, waveIntensity = 0.45;
+    let isRunning = true, showUI = false;
+    let baseGeo, offsetsArray, seedsArray, colorsArray, armIdArray;
+    let currentSeed = initialSeedValue;
+    let currentSeedSource = initialSeedSource;
+    let currentTraits = null;
+    let currentMetadata = null;
+    let currentOrdinalsProperties = null;
+    let currentVariationMode = 'organism';
+    let armStates = [];
+    let armMutationEvent = null;
+    let nextArmEventAt = 0;
+    let armMutationStatus = 'idle';
+    let armEventRng = Math.random;
+    let previousAnimationTime = 0;
+    let nextStatusRefreshAt = 0;
+    let organismTime = 0;
+    let organismAge = 0;
+    const CONTROL_LIMITS = {
+      separation: [0.5, 5.0],
+      rotation: [0.0, 2.0],
+      dispersion: [0.0, 3.0],
+      wave: [0.0, 2.0]
+    };
+    const motionGovernor = {
+      energy: 0.0,
+      timeWarp: 1.0,
+      pauseGate: 1.0,
+      eventCadence: 1.0,
+      rotation: rotationSpeed,
+      dispersion: dispersion,
+      wave: waveIntensity,
+      planeLift: 1.0
+    };
+    const armStateUniform = Array.from({ length: MAX_SHADER_ARMS }, () => new THREE.Vector4(0.85, 0.0, 0.0, 0.0));
+
+    const TRAIT_PROFILES = {
+      compact: {
+        numArms: [3, 7],
+        twistFactor: [0.04, 0.12],
+        armPopulation: [0.76, 0.90],
+        bodyPopulation: [0.06, 0.16],
+        armLength: [0.72, 1.00],
+        armRadialBias: [1.75, 2.15],
+        armSpreadScale: [0.018, 0.030],
+        armAngularScatter: [0.05, 0.11],
+        armRadialJitter: [0.004, 0.010],
+        armVerticalSpread: [0.35, 0.62],
+        armCoreBias: [0.78, 0.95],
+        bodyRadius: [0.14, 0.26],
+        bodyFlatness: [0.20, 0.42],
+        clusterCount: [8, 18],
+        communityCompactness: [0.40, 0.70],
+        communityHeight: [2.0, 3.4],
+        visualSeparation: [0.9, 2.1],
+        visualDispersion: [0.15, 0.50],
+        visualWave: [0.08, 0.45]
+      },
+      wide: {
+        numArms: [2, 6],
+        twistFactor: [0.06, 0.20],
+        armPopulation: [0.68, 0.84],
+        bodyPopulation: [0.08, 0.18],
+        armLength: [0.90, 1.20],
+        armRadialBias: [1.50, 1.90],
+        armSpreadScale: [0.028, 0.050],
+        armAngularScatter: [0.10, 0.20],
+        armRadialJitter: [0.010, 0.022],
+        armVerticalSpread: [0.62, 1.05],
+        armCoreBias: [0.62, 0.84],
+        bodyRadius: [0.16, 0.30],
+        bodyFlatness: [0.26, 0.58],
+        clusterCount: [10, 24],
+        communityCompactness: [0.55, 0.95],
+        communityHeight: [2.5, 4.8],
+        visualSeparation: [1.5, 3.4],
+        visualDispersion: [0.45, 1.20],
+        visualWave: [0.25, 1.00]
+      },
+      shortBody: {
+        numArms: [2, 5],
+        twistFactor: [0.05, 0.16],
+        armPopulation: [0.50, 0.70],
+        bodyPopulation: [0.22, 0.38],
+        armLength: [0.48, 0.76],
+        armRadialBias: [1.90, 2.50],
+        armSpreadScale: [0.016, 0.038],
+        armAngularScatter: [0.06, 0.16],
+        armRadialJitter: [0.006, 0.018],
+        armVerticalSpread: [0.30, 0.75],
+        armCoreBias: [0.82, 1.05],
+        bodyRadius: [0.26, 0.45],
+        bodyFlatness: [0.20, 0.38],
+        clusterCount: [6, 16],
+        communityCompactness: [0.35, 0.75],
+        communityHeight: [1.4, 3.0],
+        visualSeparation: [0.8, 2.2],
+        visualDispersion: [0.18, 0.85],
+        visualWave: [0.08, 0.60]
+      },
+      hybrid: {
+        numArms: [2, 7],
+        twistFactor: [0.04, 0.22],
+        armPopulation: [0.60, 0.88],
+        bodyPopulation: [0.10, 0.28],
+        armLength: [0.62, 1.15],
+        armRadialBias: [1.60, 2.30],
+        armSpreadScale: [0.018, 0.048],
+        armAngularScatter: [0.06, 0.18],
+        armRadialJitter: [0.006, 0.020],
+        armVerticalSpread: [0.35, 0.95],
+        armCoreBias: [0.70, 0.98],
+        bodyRadius: [0.18, 0.40],
+        bodyFlatness: [0.20, 0.55],
+        clusterCount: [8, 22],
+        communityCompactness: [0.40, 0.95],
+        communityHeight: [1.8, 4.2],
+        visualSeparation: [0.9, 3.0],
+        visualDispersion: [0.20, 1.00],
+        visualWave: [0.10, 0.85]
+      }
+    };
+
+    function randRange(rng, min, max) {
+      return min + rng() * (max - min);
+    }
+
+    function randIntRange(rng, min, max) {
+      return Math.floor(randRange(rng, min, max + 1));
+    }
+
+    function clampValue(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function formatDecimal(value, decimals = 3) {
+      return Number(value).toFixed(decimals);
+    }
+
+    function updateSeedDisplay() {
+      const seedEl = document.getElementById('seedDisplay');
+      if (seedEl) {
+        seedEl.textContent = '#' + formatSeedForName(currentSeed);
+      }
+
+      const seedSourceEl = document.getElementById('seedSourceDisplay');
+      if (seedSourceEl) {
+        seedSourceEl.textContent = `source: ${shortenSeedSource(currentSeedSource)}`;
+      }
+    }
+
+    function cloneJson(data) {
+      return JSON.parse(JSON.stringify(data));
+    }
+
+    function setSeedFromSource(seedSource) {
+      const normalizedSource = String(seedSource || '').trim() || 'local-preview';
+      currentSeedSource = normalizedSource;
+      currentSeed = seedSourceToUint32(normalizedSource);
+      updateSeedDisplay();
+    }
+
+    function buildAttributesFromTraits() {
+      if (!currentTraits) return [];
+
+      const variation = currentVariationMode === 'spiralLegacy' ? 'legacy-spiral' : 'organism';
+      const armPct = Math.round(currentTraits.armPopulationRatio * 100);
+      const bodyPct = Math.round(currentTraits.bodyPopulationRatio * 100);
+      const commPct = Math.round(currentTraits.communityPopulationRatio * 100);
+
+      return [
+        { trait_type: 'Variation', value: variation },
+        { trait_type: 'Profile', value: currentTraits.profileName },
+        { trait_type: 'Num Arms', value: currentTraits.numArms },
+        { trait_type: 'Twist Factor', value: formatDecimal(currentTraits.twistFactor, 3) },
+        { trait_type: 'Arm Length', value: formatDecimal(currentTraits.armLength, 3) },
+        { trait_type: 'Arm Width', value: formatDecimal(currentTraits.armAngularScatter, 3) },
+        { trait_type: 'Arm Vertical Spread', value: formatDecimal(currentTraits.armVerticalSpread, 3) },
+        { trait_type: 'Body Radius Ratio', value: formatDecimal(currentTraits.bodyRadiusRatio, 3) },
+        { trait_type: 'Arm Population %', value: armPct },
+        { trait_type: 'Body Population %', value: bodyPct },
+        { trait_type: 'Community Population %', value: commPct },
+        { trait_type: 'Cluster Count', value: currentTraits.clusterCount },
+        { trait_type: 'Community Height', value: formatDecimal(currentTraits.communityHeight, 3) },
+        { trait_type: 'Community Compactness', value: formatDecimal(currentTraits.communityCompactness, 3) }
+      ];
+    }
+
+    function buildMarketplaceMetadata() {
+      const attributes = buildAttributesFromTraits();
+      return {
+        name: `${PROJECT_NAME} #${formatSeedForName(currentSeed)}`,
+        collection: PROJECT_NAME,
+        description: 'Escultura generativa determinista para Ordinals.',
+        seed_source: currentSeedSource,
+        seed_uint32: currentSeed >>> 0,
+        attributes
+      };
+    }
+
+    function buildOrdinalsProperties(metadata) {
+      const traitsMap = {};
+      metadata.attributes.forEach((attribute) => {
+        traitsMap[attribute.trait_type] = attribute.value;
+      });
+
+      return {
+        1: {
+          0: metadata.name,
+          1: traitsMap
+        }
+      };
+    }
+
+    function refreshMetadataExports() {
+      if (!currentTraits) return;
+
+      currentMetadata = buildMarketplaceMetadata();
+      currentOrdinalsProperties = buildOrdinalsProperties(currentMetadata);
+
+      window.__GALAXY_MARKETPLACE_METADATA__ = currentMetadata;
+      window.__GALAXY_ORDINALS_PROPERTIES__ = currentOrdinalsProperties;
+      window.__GALAXY_SEED_SOURCE__ = currentSeedSource;
+    }
+
+    function exposeMetadataApi() {
+      window.getGalaxyMetadata = function () {
+        refreshMetadataExports();
+        return cloneJson(currentMetadata);
+      };
+
+      window.getGalaxyOrdinalsProperties = function () {
+        refreshMetadataExports();
+        return cloneJson(currentOrdinalsProperties);
+      };
+
+      window.getGalaxyTraitsPayload = function () {
+        refreshMetadataExports();
+        return {
+          marketplace_metadata: cloneJson(currentMetadata),
+          ordinals_properties: cloneJson(currentOrdinalsProperties)
+        };
+      };
+
+      window.downloadGalaxyMetadata = function () {
+        exportCurrentMetadata();
+      };
+
+      window.getGalaxySeedContext = function () {
+        return buildSeedContextReport();
+      };
+
+      window.runGalaxySeedCollisionAudit = function (sampleSize = 10000, mode = 'sequential') {
+        return runSeedCollisionAudit(sampleSize, mode);
+      };
+    }
+
+    function downloadJsonFile(fileName, payload) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    }
+
+    function exportCurrentMetadata() {
+      refreshMetadataExports();
+      if (!currentMetadata || !currentOrdinalsProperties) return;
+
+      const fileName = `galaxy-${formatSeedForName(currentSeed)}-metadata.json`;
+      const exportPayload = {
+        marketplace_metadata: currentMetadata,
+        ordinals_properties: currentOrdinalsProperties
+      };
+
+      downloadJsonFile(fileName, exportPayload);
+    }
+
+    function chooseTraitProfile(rng) {
+      const roll = rng();
+      if (roll < 0.25) return 'compact';
+      if (roll < 0.50) return 'wide';
+      if (roll < 0.75) return 'shortBody';
+      return 'hybrid';
+    }
+
+    function chooseVariationMode(rng) {
+      return rng() < 0.38 ? 'spiralLegacy' : 'organism';
+    }
+
+    function buildGalaxyTraits(rng, galRadius) {
+      const variationMode = chooseVariationMode(rng);
+      const profileName = chooseTraitProfile(rng);
+      const profile = TRAIT_PROFILES[profileName];
+
+      const bodyPopulationRatio = randRange(rng, profile.bodyPopulation[0], profile.bodyPopulation[1]);
+      const armPopulationRaw = randRange(rng, profile.armPopulation[0], profile.armPopulation[1]);
+      const armPopulationRatio = clampValue(armPopulationRaw, 0.45, 0.95 - bodyPopulationRatio);
+      const communityPopulationRatio = Math.max(0.03, 1.0 - armPopulationRatio - bodyPopulationRatio);
+
+      const traits = {
+        variationMode,
+        profileName,
+        galRadius,
+        numArms: randIntRange(rng, profile.numArms[0], profile.numArms[1]),
+        twistFactor: randRange(rng, profile.twistFactor[0], profile.twistFactor[1]),
+        armPopulationRatio,
+        bodyPopulationRatio,
+        communityPopulationRatio,
+        armLength: randRange(rng, profile.armLength[0], profile.armLength[1]),
+        armRadialBias: randRange(rng, profile.armRadialBias[0], profile.armRadialBias[1]),
+        armSpreadScale: randRange(rng, profile.armSpreadScale[0], profile.armSpreadScale[1]),
+        armAngularScatter: randRange(rng, profile.armAngularScatter[0], profile.armAngularScatter[1]),
+        armRadialJitter: randRange(rng, profile.armRadialJitter[0], profile.armRadialJitter[1]),
+        armVerticalSpread: randRange(rng, profile.armVerticalSpread[0], profile.armVerticalSpread[1]),
+        armCoreBias: randRange(rng, profile.armCoreBias[0], profile.armCoreBias[1]),
+        bodyRadiusRatio: randRange(rng, profile.bodyRadius[0], profile.bodyRadius[1]),
+        bodyFlatness: randRange(rng, profile.bodyFlatness[0], profile.bodyFlatness[1]),
+        clusterCount: randIntRange(rng, profile.clusterCount[0], profile.clusterCount[1]),
+        communityCompactness: randRange(rng, profile.communityCompactness[0], profile.communityCompactness[1]),
+        communityHeight: randRange(rng, profile.communityHeight[0], profile.communityHeight[1]),
+        suggestedSeparation: randRange(rng, profile.visualSeparation[0], profile.visualSeparation[1]),
+        suggestedDispersion: randRange(rng, profile.visualDispersion[0], profile.visualDispersion[1]),
+        suggestedWave: randRange(rng, profile.visualWave[0], profile.visualWave[1])
+      };
+
+      if (variationMode === 'spiralLegacy') {
+        traits.numArms = Math.max(3, traits.numArms);
+        traits.twistFactor *= randRange(rng, 1.45, 1.95);
+        traits.armAngularScatter *= randRange(rng, 0.68, 0.90);
+        traits.armVerticalSpread *= randRange(rng, 0.45, 0.75);
+        traits.bodyPopulationRatio = clampValue(traits.bodyPopulationRatio * randRange(rng, 0.55, 0.80), 0.04, 0.22);
+        traits.armPopulationRatio = clampValue(traits.armPopulationRatio * randRange(rng, 1.05, 1.18), 0.58, 0.92);
+        traits.communityPopulationRatio = Math.max(0.03, 1.0 - traits.armPopulationRatio - traits.bodyPopulationRatio);
+        traits.suggestedSeparation = clampValue(traits.suggestedSeparation * randRange(rng, 0.82, 1.10), 0.7, 3.4);
+        traits.suggestedDispersion = clampValue(traits.suggestedDispersion * randRange(rng, 0.55, 0.88), 0.08, 1.2);
+        traits.suggestedWave = clampValue(traits.suggestedWave * randRange(rng, 0.40, 0.78), 0.04, 0.75);
+      }
+
+      return traits;
+    }
+
+    function buildArmStates(seed, armCount) {
+      const stateRng = mulberry32((seed ^ 0xA341316C) >>> 0);
+      const states = [];
+
+      for (let armId = 0; armId < armCount; armId++) {
+        const baseCohesion = randRange(stateRng, 0.65, 1.0);
+        const baseFracture = randRange(stateRng, 0.0, 0.18);
+        const baseVerticality = randRange(stateRng, 0.08, 0.52);
+        const memory = randRange(stateRng, 0.58, 0.92);
+        const learnRate = randRange(stateRng, 0.14, 0.38);
+        const verticalDrive = randRange(stateRng, 0.35, 1.20);
+        states.push({
+          armId,
+          baseCohesion,
+          baseFracture,
+          baseVerticality,
+          cohesion: baseCohesion,
+          fracture: baseFracture,
+          verticality: baseVerticality,
+          targetCohesion: baseCohesion,
+          targetFracture: baseFracture,
+          targetVerticality: baseVerticality,
+          velCohesion: 0.0,
+          velFracture: 0.0,
+          velVerticality: 0.0,
+          driftPhase: stateRng() * Math.PI * 2.0,
+          cadence: randRange(stateRng, 0.45, 1.35),
+          stretchBias: randRange(stateRng, 0.2, 1.0),
+          curlBias: randRange(stateRng, 0.15, 1.0),
+          verticalDrive,
+          fatigue: randRange(stateRng, 0.05, 0.20),
+          memory,
+          learnRate
+        });
+      }
+
+      return states;
+    }
+
+    function setArmEventRng(seed) {
+      armEventRng = mulberry32((seed ^ 0xB5297A4D) >>> 0);
+    }
+
+    function runtimeRange(min, max) {
+      return min + armEventRng() * (max - min);
+    }
+
+    function runtimeInt(min, max) {
+      return Math.floor(runtimeRange(min, max + 1));
+    }
+
+    function lerpValue(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function smoothstep01(x) {
+      const t = clampValue(x, 0, 1);
+      return t * t * (3.0 - 2.0 * t);
+    }
+
+    function normalizeControl(value, min, max) {
+      if (max <= min) return 0;
+      return clampValue((value - min) / (max - min), 0, 1);
+    }
+
+    function cadenceStretch() {
+      const baseStretch = 1.0 / clampValue(motionGovernor.eventCadence, 0.22, 1.05);
+      const pauseStretch = lerpValue(1.0, 2.0, clampValue(1.0 - motionGovernor.pauseGate, 0.0, 1.0));
+      return baseStretch * pauseStretch;
+    }
+
+    function updateMotionGovernor(time, dt) {
+      if (currentVariationMode === 'spiralLegacy') {
+        const targetRotation = clampValue(rotationSpeed, 0.0, 2.0);
+        const targetDispersion = clampValue(dispersion, 0.0, 3.0);
+        const targetWave = clampValue(waveIntensity, 0.0, 2.0);
+
+        const smooth = 1.0 - Math.exp(-dt * 2.6);
+        motionGovernor.energy = lerpValue(motionGovernor.energy, 0.40, smooth);
+        motionGovernor.timeWarp = lerpValue(motionGovernor.timeWarp, 1.0, smooth);
+        motionGovernor.pauseGate = lerpValue(motionGovernor.pauseGate, 1.0, smooth);
+        motionGovernor.eventCadence = lerpValue(motionGovernor.eventCadence, 1.0, smooth);
+        motionGovernor.rotation = lerpValue(motionGovernor.rotation, targetRotation, smooth);
+        motionGovernor.dispersion = lerpValue(motionGovernor.dispersion, targetDispersion, smooth);
+        motionGovernor.wave = lerpValue(motionGovernor.wave, targetWave, smooth);
+        motionGovernor.planeLift = lerpValue(motionGovernor.planeLift, 0.0, smooth);
+        return;
+      }
+
+      const sepN = normalizeControl(separation, CONTROL_LIMITS.separation[0], CONTROL_LIMITS.separation[1]);
+      const rotN = normalizeControl(rotationSpeed, CONTROL_LIMITS.rotation[0], CONTROL_LIMITS.rotation[1]);
+      const dispN = normalizeControl(dispersion, CONTROL_LIMITS.dispersion[0], CONTROL_LIMITS.dispersion[1]);
+      const waveN = normalizeControl(waveIntensity, CONTROL_LIMITS.wave[0], CONTROL_LIMITS.wave[1]);
+      const ageNorm = smoothstep01(clampValue(organismAge / 160.0, 0.0, 1.0));
+
+      const rawEnergy = sepN * 0.14 + rotN * 0.40 + dispN * 0.24 + waveN * 0.22;
+      const energyCurve = smoothstep01(Math.pow(rawEnergy, 1.12));
+
+      const breathe = 0.94 + 0.06 * Math.sin(time * 0.11 + currentSeed * 0.0007);
+      const microSwing = 0.97 + 0.04 * Math.sin(time * 0.23 + currentSeed * 0.0013);
+
+      const rotCurve = Math.pow(rotN, 1.45);
+      const targetRotation =
+        (0.05 + rotCurve * 0.74) *
+        lerpValue(1.0, 0.70, energyCurve) *
+        lerpValue(1.0, 0.68, ageNorm);
+      const targetDispersion =
+        dispersion *
+        lerpValue(1.0, 0.64, energyCurve) *
+        lerpValue(1.0, 0.86, ageNorm);
+      const targetWave =
+        waveIntensity *
+        lerpValue(1.0, 0.66, energyCurve) *
+        lerpValue(1.0, 0.88, ageNorm);
+
+      const targetTimeWarpBase = lerpValue(0.80, 0.20, Math.pow(energyCurve, 1.42));
+      const ageBrake = lerpValue(1.0, 0.58, ageNorm);
+      const targetTimeWarp = clampValue(
+        targetTimeWarpBase * ageBrake * lerpValue(1.0, breathe * microSwing, 0.30),
+        0.16,
+        0.78
+      );
+
+      const targetEventCadence = clampValue(
+        lerpValue(0.82, 0.30, Math.pow(energyCurve, 1.26)) *
+        lerpValue(1.0, 0.52, ageNorm) *
+        lerpValue(1.0, breathe, 0.20),
+        0.22,
+        0.90
+      );
+
+      const pauseCarrier = 0.5 + 0.5 * Math.sin(time * (0.034 + (1.0 - energyCurve) * 0.018) + currentSeed * 0.0031);
+      const pauseShape = Math.pow(clampValue(pauseCarrier, 0.0, 1.0), 2.8);
+      const pauseDepth = clampValue(0.44 + ageNorm * 0.34 + energyCurve * 0.16, 0.32, 0.90);
+      const targetPauseGate = clampValue(1.0 - pauseDepth * (1.0 - pauseShape), 0.03, 1.0);
+
+      const planeIntent = clampValue(0.20 + ageNorm * 0.42 + (1.0 - targetTimeWarp) * 0.62, 0.0, 1.0);
+      const targetPlaneLift = lerpValue(1.0, 2.0, smoothstep01(planeIntent));
+
+      const smooth = 1.0 - Math.exp(-dt * 2.4);
+      motionGovernor.energy = lerpValue(motionGovernor.energy, energyCurve, smooth);
+      motionGovernor.timeWarp = lerpValue(motionGovernor.timeWarp, targetTimeWarp, smooth);
+      motionGovernor.pauseGate = lerpValue(motionGovernor.pauseGate, targetPauseGate, smooth);
+      motionGovernor.eventCadence = lerpValue(motionGovernor.eventCadence, targetEventCadence, smooth);
+      motionGovernor.rotation = lerpValue(motionGovernor.rotation, targetRotation, smooth);
+      motionGovernor.dispersion = lerpValue(motionGovernor.dispersion, targetDispersion, smooth);
+      motionGovernor.wave = lerpValue(motionGovernor.wave, targetWave, smooth);
+      motionGovernor.planeLift = lerpValue(motionGovernor.planeLift, targetPlaneLift, smooth);
+    }
+
+    function wrapAngle(value) {
+      const twoPi = Math.PI * 2.0;
+      return value - twoPi * Math.floor(value / twoPi);
+    }
+
+    function relaxArmState(state, amount) {
+      state.cohesion = lerpValue(state.cohesion, state.baseCohesion, amount);
+      state.fracture = lerpValue(state.fracture, state.baseFracture, amount);
+      state.verticality = lerpValue(state.verticality, state.baseVerticality, amount);
+    }
+
+    function pickMutatingArmIds(count) {
+      const ids = armStates.map((state) => state.armId);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(armEventRng() * (i + 1));
+        const temp = ids[i];
+        ids[i] = ids[j];
+        ids[j] = temp;
+      }
+      return ids.slice(0, Math.min(count, ids.length));
+    }
+
+    function getActiveArmWindow(totalArms) {
+      if (totalArms <= 0) {
+        return { min: 0, max: 0 };
+      }
+
+      const minByRatio = Math.ceil(totalArms * 0.20);
+      const maxByRatio = Math.floor(totalArms * 0.35);
+      const maxActive = Math.max(1, maxByRatio, minByRatio);
+      const minActive = Math.min(maxActive, Math.max(1, minByRatio));
+
+      return { min: minActive, max: maxActive };
+    }
+
+    function resetArmMutationScheduler(baseTime = organismTime) {
+      armMutationEvent = null;
+      if (currentVariationMode === 'spiralLegacy') {
+        armMutationStatus = 'legacy spiral continuo';
+        nextArmEventAt = Number.POSITIVE_INFINITY;
+      } else {
+        armMutationStatus = 'drift vivo';
+        nextArmEventAt = baseTime + (1.6 + runtimeRange(0.2, 2.2)) * cadenceStretch();
+      }
+      nextStatusRefreshAt = 0;
+    }
+
+    function startArmMutationEvent(time) {
+      if (!armStates.length) return;
+
+      const activeWindow = getActiveArmWindow(armStates.length);
+      const burstMin = Math.max(activeWindow.min, Math.ceil(armStates.length * 0.28));
+      const burstMax = Math.max(burstMin, Math.ceil(armStates.length * 0.62));
+      const activeCount = runtimeInt(burstMin, burstMax);
+      const activeIds = pickMutatingArmIds(activeCount);
+      const duration = runtimeRange(2.8, 6.2) * cadenceStretch();
+      const direction = armEventRng() < 0.5 ? -1 : 1;
+      const targets = {};
+
+      activeIds.forEach((id) => {
+        const state = armStates[id];
+        if (!state) return;
+
+        const fracturePulse = runtimeRange(0.12, 0.48) * (0.60 + state.curlBias * 0.62);
+        const verticalPulse = runtimeRange(-0.12, 0.96) + state.stretchBias * 0.32 + state.verticalDrive * 0.22;
+        const cohesionPulse = runtimeRange(-0.32, 0.18) + (0.5 - state.memory) * 0.28;
+        const phaseKick = direction * runtimeRange(0.5, 2.4);
+
+        targets[id] = {
+          cohesionPulse,
+          fracturePulse,
+          verticalPulse,
+          phaseKick,
+          spiralWeight: runtimeRange(0.4, 1.1)
+        };
+
+        // Plasticidad: cada pulso deja huella y evita volver a la forma inicial rígida.
+        state.baseCohesion = clampValue(
+          lerpValue(state.baseCohesion, state.baseCohesion + cohesionPulse * 0.42, 0.35 * (1.0 - state.memory)),
+          0.16,
+          1.08
+        );
+        state.baseFracture = clampValue(
+          lerpValue(state.baseFracture, state.baseFracture + fracturePulse * 0.28, 0.20 + state.learnRate * 0.16),
+          0.0,
+          1.0
+        );
+        state.baseVerticality = clampValue(
+          lerpValue(state.baseVerticality, state.baseVerticality + verticalPulse * 0.52, 0.24 + state.learnRate * 0.32),
+          0.0,
+          1.0
+        );
+        state.fatigue = clampValue(state.fatigue + 0.06 + runtimeRange(0.0, 0.10), 0.0, 0.95);
+        state.driftPhase = wrapAngle(state.driftPhase + phaseKick);
+      });
+
+      armMutationEvent = {
+        startTime: time,
+        duration,
+        direction,
+        activeIds,
+        activeSet: new Set(activeIds),
+        targets
+      };
+
+      const unstablePct = Math.round((activeIds.length / armStates.length) * 100);
+      armMutationStatus = `pulso ${unstablePct}% | espiral ${direction > 0 ? 'cw' : 'ccw'}`;
+      updateTraitsDisplay();
+    }
+
+    function updateArmMutationSystem(time, dt) {
+      if (!armStates.length) return;
+
+      if (currentVariationMode === 'spiralLegacy') {
+        armStates.forEach((state) => {
+          state.fatigue = clampValue(state.fatigue - dt * 0.08, 0.0, 0.95);
+          state.cohesion = lerpValue(state.cohesion, clampValue(state.baseCohesion + 0.06, 0.16, 1.10), dt * 0.6);
+          state.fracture = lerpValue(state.fracture, clampValue(state.baseFracture * 0.55, 0.0, 1.0), dt * 0.8);
+          state.verticality = lerpValue(state.verticality, clampValue(state.baseVerticality * 0.72, 0.0, 1.0), dt * 0.7);
+          state.driftPhase = wrapAngle(state.driftPhase + dt * 0.18);
+        });
+
+        if (time >= nextStatusRefreshAt) {
+          const spinPct = Math.round(clampValue(motionGovernor.rotation / 1.8, 0, 1) * 100);
+          const tempoPct = Math.round(motionGovernor.timeWarp * 100);
+          armMutationStatus = `legacy spiral | spin ${spinPct}% | tempo ${tempoPct}%`;
+          nextStatusRefreshAt = time + 0.75;
+          updateTraitsDisplay();
+        }
+        return;
+      }
+
+      if (!armMutationEvent && time >= nextArmEventAt) {
+        if (motionGovernor.pauseGate > 0.22 || armEventRng() < 0.10) {
+          startArmMutationEvent(time);
+        } else {
+          nextArmEventAt = time + runtimeRange(0.8, 2.4) * cadenceStretch();
+        }
+      }
+
+      let eventEnvelope = 0.0;
+      if (armMutationEvent) {
+        const progress = clampValue((time - armMutationEvent.startTime) / armMutationEvent.duration, 0.0, 1.0);
+        if (progress >= 1.0) {
+          armMutationEvent = null;
+          nextArmEventAt = time + runtimeRange(2.4, 6.8) * cadenceStretch();
+        } else {
+          eventEnvelope = Math.pow(smoothstep01(Math.sin(progress * Math.PI)), 1.2);
+        }
+      }
+
+      let avgFlex = 0.0;
+      let avgFracture = 0.0;
+      let avgVerticality = 0.0;
+      const globalTempo = clampValue(motionGovernor.timeWarp, 0.22, 0.95);
+
+      for (let i = 0; i < armStates.length; i++) {
+        const state = armStates[i];
+        const prev = armStates[(i - 1 + armStates.length) % armStates.length];
+        const next = armStates[(i + 1) % armStates.length];
+        const eventActive = armMutationEvent && armMutationEvent.activeSet.has(state.armId);
+
+        const pulseLoad = eventActive ? 0.22 : 0.0;
+        state.fatigue = clampValue(
+          state.fatigue + dt * (0.025 + state.fracture * 0.10 + pulseLoad) - dt * (0.07 + globalTempo * 0.10 + state.verticality * 0.04),
+          0.0,
+          0.95
+        );
+
+        const localTempo = clampValue(globalTempo * (0.92 - state.fatigue * 0.46) * (0.95 - state.fracture * 0.22), 0.18, 0.85);
+        const tLocal = time * localTempo;
+
+        const neighborFracture = (prev.fracture + next.fracture) * 0.5;
+        const neighborVerticality = (prev.verticality + next.verticality) * 0.5;
+        const coupling = neighborFracture - state.fracture;
+
+        const organicNoise =
+          Math.sin(tLocal * (0.42 + state.cadence * 0.72) + state.driftPhase + state.armId * 0.87) * 0.55 +
+          Math.sin(tLocal * (0.16 + state.stretchBias * 0.52) - state.driftPhase * 1.2 + state.armId * 1.31) * 0.45;
+        const torsionWave = Math.sin(tLocal * (0.46 + state.curlBias * 0.88) + state.armId * 0.91 + state.driftPhase);
+        const breathe = Math.sin(tLocal * (0.18 + state.stretchBias * 0.32) + state.armId * 0.35);
+
+        let goalCohesion = state.baseCohesion + organicNoise * (0.06 + state.stretchBias * 0.08) - coupling * 0.08;
+        let goalFracture = state.baseFracture + torsionWave * (0.07 + state.curlBias * 0.14) + coupling * 0.10;
+        let goalVerticality = state.baseVerticality + breathe * (0.15 + state.stretchBias * 0.30 + state.verticalDrive * 0.08) + (neighborVerticality - state.verticality) * 0.16;
+
+        const fractureSetpoint = 0.22 + state.curlBias * 0.10 + state.verticalDrive * 0.06;
+        const verticalSetpoint = 0.30 + state.verticalDrive * 0.42;
+        goalFracture += (fractureSetpoint - state.fracture) * 0.24;
+        goalVerticality += (verticalSetpoint - state.verticality) * 0.20;
+        goalCohesion += (0.74 - state.fatigue * 0.22 - state.baseCohesion) * 0.12;
+
+        if (eventActive) {
+          const pulse = armMutationEvent.targets[state.armId];
+          if (pulse) {
+            goalCohesion += pulse.cohesionPulse * eventEnvelope;
+            goalFracture += pulse.fracturePulse * eventEnvelope;
+            goalVerticality += pulse.verticalPulse * eventEnvelope;
+            state.driftPhase = wrapAngle(
+              state.driftPhase + dt * localTempo * (0.26 + pulse.spiralWeight * 0.60) * armMutationEvent.direction
+            );
+          }
+        }
+
+        state.targetCohesion = lerpValue(state.targetCohesion, clampValue(goalCohesion, 0.16, 1.10), dt * (0.85 + state.learnRate * 0.70));
+        state.targetFracture = lerpValue(state.targetFracture, clampValue(goalFracture, 0.0, 1.0), dt * (0.95 + state.learnRate * 0.85));
+        state.targetVerticality = lerpValue(state.targetVerticality, clampValue(goalVerticality, 0.0, 1.0), dt * (1.00 + state.learnRate * 0.90));
+
+        const plasticity = dt * state.learnRate * (0.12 + state.fracture * 0.24) * (1.0 - state.fatigue * 0.45);
+        state.baseCohesion = clampValue(
+          lerpValue(state.baseCohesion, state.targetCohesion, plasticity * (1.0 - state.memory)),
+          0.16,
+          1.08
+        );
+        state.baseFracture = clampValue(lerpValue(state.baseFracture, state.targetFracture, plasticity * 0.38), 0.0, 1.0);
+        state.baseVerticality = clampValue(lerpValue(state.baseVerticality, state.targetVerticality, plasticity * 0.82), 0.0, 1.0);
+
+        const stiffness = (2.5 + state.cadence * 1.25) * (0.58 + localTempo * 0.75);
+        const damping = 2.9 + state.memory * 2.3 + state.fatigue * 2.0;
+
+        state.velCohesion += (state.targetCohesion - state.cohesion) * stiffness * dt;
+        state.velFracture += (state.targetFracture - state.fracture) * (stiffness * 1.05) * dt;
+        state.velVerticality += (state.targetVerticality - state.verticality) * (stiffness * 0.95) * dt;
+
+        const dampingFactor = Math.exp(-damping * dt);
+        state.velCohesion *= dampingFactor;
+        state.velFracture *= dampingFactor;
+        state.velVerticality *= dampingFactor;
+
+        state.cohesion = clampValue(state.cohesion + state.velCohesion * dt, 0.16, 1.10);
+        state.fracture = clampValue(state.fracture + state.velFracture * dt, 0.0, 1.0);
+        state.verticality = clampValue(state.verticality + state.velVerticality * dt, 0.0, 1.0);
+
+        state.driftPhase = wrapAngle(
+          state.driftPhase + dt * localTempo * (0.12 + state.cadence * 0.16 + state.verticality * 0.10 + (1.0 - state.cohesion) * 0.08)
+        );
+
+        avgFracture += state.fracture;
+        avgVerticality += state.verticality;
+        avgFlex += clampValue((1.0 - state.cohesion) * 0.55 + state.fracture * 0.45, 0.0, 1.0);
+      }
+
+      if (time >= nextStatusRefreshAt) {
+        const total = Math.max(1, armStates.length);
+        const flexPct = Math.round((avgFlex / total) * 100);
+        const fracturePct = Math.round((avgFracture / total) * 100);
+        const verticalPct = Math.round((avgVerticality / total) * 100);
+        const tempoPct = Math.round(motionGovernor.timeWarp * 100);
+        const pausePct = Math.round((1.0 - motionGovernor.pauseGate) * 100);
+        const planePct = Math.round(clampValue(verticalPct * (0.55 + motionGovernor.planeLift * 0.45), 0, 100));
+
+        if (armMutationEvent) {
+          const activePct = Math.round((armMutationEvent.activeIds.length / total) * 100);
+          armMutationStatus = `pulso ${activePct}% | flex ${flexPct}% | planos ${planePct}% | tempo ${tempoPct}% | pausa ${pausePct}%`;
+        } else {
+          const memoryPct = Math.round(clampValue(100 - fracturePct * 0.45, 0, 100));
+          armMutationStatus = `deriva | flex ${flexPct}% | memoria ${memoryPct}% | planos ${planePct}% | tempo ${tempoPct}% | pausa ${pausePct}%`;
+        }
+
+        nextStatusRefreshAt = time + 0.55;
+        updateTraitsDisplay();
+      }
+    }
+
+    function updateTraitsDisplay() {
+      // Traits UI disabled in this marketplace-ready build.
+    }
+
+    function syncArmStateUniforms(material) {
+      if (!material || !material.uniforms || !material.uniforms.uArmState) return;
+
+      const uniformStates = material.uniforms.uArmState.value;
+      for (let i = 0; i < MAX_SHADER_ARMS; i++) {
+        const state = armStates[i];
+        if (state) {
+          uniformStates[i].set(state.cohesion, state.fracture, state.verticality, state.driftPhase);
+        } else {
+          uniformStates[i].set(0.85, 0.0, 0.0, 0.0);
+        }
+      }
+    }
+
+    function applyVisualTraits() {
+      if (!currentTraits) return;
+
+      const rng = mulberry32((currentSeed ^ 0x9E3779B9) >>> 0);
+      separation = currentTraits.suggestedSeparation;
+      rotationSpeed = 0.12 + rng() * 0.72;
+      dispersion = currentTraits.suggestedDispersion;
+      waveIntensity = currentTraits.suggestedWave;
+
+      if (currentVariationMode === 'spiralLegacy') {
+        // Match de rangos de la version espiral original.
+        separation = 1.0 + rng() * 4.0;
+        rotationSpeed = 0.1 + rng() * 0.8;
+        dispersion = 0.2 + rng() * 1.5;
+        waveIntensity = 0.1 + rng() * 1.5;
+      }
+
+      const sep = document.getElementById('separation');
+      const rot = document.getElementById('rotationSpeed');
+      const disp = document.getElementById('dispersion');
+      const wave = document.getElementById('waveIntensity');
+
+      if (sep) sep.value = separation;
+      if (rot) rot.value = rotationSpeed;
+      if (disp) disp.value = dispersion;
+      if (wave) wave.value = waveIntensity;
+
+      updateMotionGovernor(previousAnimationTime, 0.2);
+    }
+
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050505);
+
+      // Restauramos la niebla lineal suave para dar profundidad cósmica.
+      // Como ya arreglamos el Billboarding en la tarjeta gráfica, la "pared negra" no volverá.
+      scene.fog = new THREE.Fog(0x050505, 60, 350);
+
+      camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
+      camera.position.set(0, 0, 80); // Un poco más atrás inicialmente para ver todo
+
+      // Forzamos WebGL2 para instancias estables a gran escala
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('webgl2', { antialias: false, alpha: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.debug.checkShaderErrors = true;
+      document.getElementById('container').appendChild(renderer.domElement);
+
+      clock = new THREE.Clock();
+      scene.add(new THREE.AmbientLight(0xffffff, 0.2));
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.rotateSpeed = 0.35; controls.zoomSpeed = 0.9;
+
+      updateAdaptiveUiScale();
+      window.addEventListener('resize', onResize);
+    }
+
+    function updateAdaptiveUiScale() {
+      const designWidth = 360;
+      const designHeight = 660;
+      const widthScale = (window.innerWidth - 12) / designWidth;
+      const heightScale = (window.innerHeight - 12) / designHeight;
+      const scale = clampValue(Math.min(1, widthScale, heightScale), 0.56, 1.0);
+
+      document.documentElement.style.setProperty('--ui-scale', scale.toFixed(3));
+      document.body.classList.toggle('ui-compact', scale < 0.86);
+      document.body.classList.toggle('ui-tiny', scale < 0.72);
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      updateAdaptiveUiScale();
+    }
+
+    function createInstancedGalaxy() {
+      baseGeo = new THREE.InstancedBufferGeometry();
+      const positions = new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]);
+      const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
+      const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+
+      baseGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      baseGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      baseGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+      baseGeo.instanceCount = PARTICLE_COUNT;
+
+      offsetsArray = new Float32Array(PARTICLE_COUNT * 3);
+      seedsArray = new Float32Array(PARTICLE_COUNT);
+      colorsArray = new Float32Array(PARTICLE_COUNT * 3);
+      armIdArray = new Float32Array(PARTICLE_COUNT);
+
+      baseGeo.setAttribute('offset', new THREE.InstancedBufferAttribute(offsetsArray, 3));
+      baseGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(seedsArray, 1));
+      baseGeo.setAttribute('baseColor', new THREE.InstancedBufferAttribute(colorsArray, 3));
+      baseGeo.setAttribute('armId', new THREE.InstancedBufferAttribute(armIdArray, 1));
+
+      // Aplicar patrón a partir de la semilla inicial
+      applyGenetics(currentSeed);
+
+      const uniforms = {
+        uTime: { value: 0 },
+        uSize: { value: 0.1 },
+        uSeparation: { value: 2.0 },
+        uRotationSpeed: { value: 0.35 },
+        uDispersion: { value: 0.45 },
+        uWave: { value: 0.45 },
+        uPlaneLift: { value: 1.0 },
+        uPauseGate: { value: 1.0 },
+        uLegacyMix: { value: 0.0 },
+        uArmState: { value: armStateUniform }
+      };
+
+      const vertexShader = /* glsl */`
+        precision highp float;
+        attribute vec3 offset;
+        attribute float seed;
+        attribute float armId;
+        attribute vec3 baseColor;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uSize;
+        uniform float uSeparation;
+        uniform float uRotationSpeed;
+        uniform float uDispersion;
+        uniform float uWave;
+        uniform float uPlaneLift;
+        uniform float uPauseGate;
+        uniform float uLegacyMix;
+        uniform vec4 uArmState[${MAX_SHADER_ARMS}];
+        
+        // Función de ruido 2D para crear clusters y ondas orgánicas
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453123);
+        }
+        float snoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          ) * 2.0 - 1.0;
+        }
+
+        vec4 getArmState(float id) {
+          float idx = clamp(floor(id + 0.5), 0.0, float(${MAX_SHADER_ARMS - 1}));
+          vec4 selected = uArmState[0];
+          for (int i = 0; i < ${MAX_SHADER_ARMS}; i++) {
+            float fi = float(i);
+            float match = 1.0 - step(0.5, abs(fi - idx));
+            selected = mix(selected, uArmState[i], match);
+          }
+          return selected;
+        }
+
+        void main() {
+          vUv = uv;
+          
+          float r = length(offset.xz);
+          float time = uTime * uRotationSpeed;
+
+          if (uLegacyMix > 0.5) {
+            // Rama legacy: reproduce el shader espiral original.
+            float rotationAngle = time * (1.5 / (1.0 + r * 0.08));
+            float fluidAngle = rotationAngle + uDispersion * snoise(offset.xz * 0.1 - time * 0.2) * 0.5;
+
+            float csLegacy = cos(fluidAngle);
+            float snLegacy = sin(fluidAngle);
+            float waveLegacy = snoise(vec2(r * 0.2, time * 0.5)) * uWave * 2.0;
+
+            vec3 pLegacy = vec3(
+              (csLegacy * offset.x - snLegacy * offset.z),
+              offset.y * uSeparation + waveLegacy,
+              (snLegacy * offset.x + csLegacy * offset.z)
+            );
+
+            float dynamicSizeLegacy = uSize * (0.4 + 0.8 * fract(seed * 43.123));
+            dynamicSizeLegacy *= 1.0 + 0.3 * sin(time * 3.0 + r * 0.5 + seed * 6.28);
+
+            vec3 mvPosLegacy = (modelViewMatrix * vec4(pLegacy, 1.0)).xyz;
+            vec3 glPosLegacy = mvPosLegacy + vec3(position.x, position.y, 0.0) * dynamicSizeLegacy;
+            gl_Position = projectionMatrix * vec4(glPosLegacy, 1.0);
+
+            float corePulseLegacy = 0.5 + 0.5 * sin(time * 2.0 + r);
+            vAlpha = mix(0.9, 0.15, clamp(r / 35.0, 0.0, 1.0)) * (0.8 + 0.2 * corePulseLegacy);
+            vec3 coreColorLegacy = vec3(1.0, 0.9, 0.7);
+            vColor = mix(coreColorLegacy, baseColor, clamp(r / 15.0, 0.0, 1.0));
+            return;
+          }
+
+          vec4 armState = getArmState(armId);
+          float armCohesion = armState.x;
+          float armFracture = armState.y;
+          float armVerticality = armState.z;
+          float armDriftPhase = armState.w;
+          
+          // --- PRESERVAR LA ESTRUCTURA AL GIRAR ---
+          // Rotar como un sistema coherente, centro más rápido, bordes más lentos
+          float rotationAngle = time * (1.5 / (1.0 + r * 0.08)); 
+          
+          // Turbulencia organizativa (hace que las agrupaciones parezcan vivas)
+          float localDispersion = uDispersion * mix(0.35, 1.65, clamp(armFracture, 0.0, 1.0));
+          float fractureNoise = snoise(offset.xz * (0.10 + 0.18 * armFracture) - vec2(time * 0.2 - armDriftPhase, time * 0.16 + armDriftPhase));
+          float radialNorm = clamp(r / 42.0, 0.0, 1.0);
+          float curlWave = sin(time * (0.8 + armFracture * 1.6) + armDriftPhase + r * (0.10 + armVerticality * 0.22));
+          float spiralTwist = radialNorm * radialNorm * (0.35 + armVerticality * 1.25 + armFracture * 0.85) * sin(time * 0.33 + armDriftPhase * 1.2);
+          float fluidAngle = rotationAngle + localDispersion * fractureNoise * 0.5 + curlWave * (0.06 + armFracture * 0.22) + spiralTwist;
+
+          float cs = cos(fluidAngle);
+          float sn = sin(fluidAngle);
+
+          vec2 rotatedXZ = vec2(
+            (cs * offset.x - sn * offset.z),
+            (sn * offset.x + cs * offset.z)
+          );
+
+          vec2 radialDir = normalize(rotatedXZ + vec2(0.0001));
+          float stretchWave = sin(time * (1.1 + armFracture * 1.8) + armDriftPhase * 1.4 + r * 0.22);
+          float stretch = 1.0 + stretchWave * (0.04 + (1.0 - armCohesion) * 0.17 + armFracture * 0.22);
+          rotatedXZ += radialDir * r * (stretch - 1.0);
+
+          float stillness = clamp(1.0 - uPauseGate, 0.0, 1.0);
+          float bodyPulse = sin(time * 0.22 + armDriftPhase * 0.85 + r * 0.05);
+          float squeezeScale = 1.0 + bodyPulse * (0.012 + armVerticality * 0.016 + stillness * 0.040);
+          float yStretchScale = 1.0 - bodyPulse * (0.010 + armVerticality * 0.012 + stillness * 0.028);
+          rotatedXZ *= squeezeScale;
+
+          vec2 tangentDir = vec2(-radialDir.y, radialDir.x);
+          float obliqueOrbit = sin(time * (0.55 + armVerticality * 0.75) + armDriftPhase * 1.3 + r * 0.09);
+          rotatedXZ += tangentDir * r * obliqueOrbit * (0.015 + armVerticality * 0.045) * uPlaneLift;
+          
+          // Ondulación sutil en la altitud, sin destruir las "comunidades"
+          float wave = snoise(vec2(r * 0.2 + armDriftPhase, time * 0.5)) * uWave * mix(2.0, 2.8, armFracture);
+          float verticalMix = clamp(armVerticality, 0.0, 1.0) * clamp(radialNorm * (0.60 + uPlaneLift * 0.52), 0.0, 1.0);
+          float compression = 1.0 - sin(time * (0.65 + armVerticality) + armDriftPhase + r * 0.16) * (0.05 + armFracture * 0.18);
+          float planarScale = mix(1.0, 0.55 + 0.30 * (1.0 - armFracture), verticalMix) * compression;
+          float yLift = verticalMix * (2.0 + r * (0.14 + 0.09 * uPlaneLift));
+          float yJitter = sin(time * 1.9 + armDriftPhase + r * 0.2) * verticalMix * (0.45 + armFracture + 0.25 * uPlaneLift);
+          float corkscrew = sin(time * (1.3 + armVerticality * 1.1) + armDriftPhase + r * 0.30) * (0.16 + armFracture * 0.46 + armVerticality * 0.38) * (0.8 + uPlaneLift * 0.55);
+          
+          vec3 p = vec3(
+            rotatedXZ.x * planarScale,
+            offset.y * uSeparation * yStretchScale + wave + yLift + yJitter + corkscrew,
+            rotatedXZ.y * planarScale
+          );
+
+          float tiltX = (0.08 + armVerticality * 0.55 * uPlaneLift) * sin(time * 0.23 + armDriftPhase * 0.8);
+          float tiltZ = (0.06 + armVerticality * 0.50 * uPlaneLift) * cos(time * 0.19 - armDriftPhase * 0.9);
+          float ctx = cos(tiltX);
+          float stx = sin(tiltX);
+          p = vec3(p.x, p.y * ctx - p.z * stx, p.y * stx + p.z * ctx);
+          float ctz = cos(tiltZ);
+          float stz = sin(tiltZ);
+          p = vec3(p.x * ctz - p.y * stz, p.x * stz + p.y * ctz, p.z);
+
+          // Hacer los núcleos densos más grandes que el polvo estelar
+          float dynamicSize = uSize * (0.4 + 0.8 * fract(seed * 43.123));
+          dynamicSize *= mix(0.75, 1.2, armCohesion);
+          dynamicSize *= 1.0 + 0.18 * armFracture * snoise(offset.xz * 0.35 + vec2(time * 0.7, -time * 0.5));
+          dynamicSize *= 1.0 + (0.08 + stillness * 0.06) * (1.0 - armCohesion) * sin(time * 1.6 + armDriftPhase + r * 0.18);
+          // Latido natural
+          dynamicSize *= 1.0 + (0.11 + stillness * 0.06) * sin(time * 0.95 + r * 0.22 + seed * 6.28);
+          
+          vec3 mvPos = (modelViewMatrix * vec4(p, 1.0)).xyz;
+          // Aplicamos un simple 'Billboarding' esférico asegurando siempre mirar firme a la cámara. 
+          // Eliminamos el cálculo de Up/Right vectorial que al girar los ángulos cruzaba las normales
+          // provocando cortes poligonales oscuros.
+          vec3 glPos = mvPos + vec3(position.x, position.y, 0.0) * dynamicSize;
+          
+          gl_Position = projectionMatrix * vec4(glPos, 1.0);
+          
+          // Opacidad dependiente del centro (núcleo brillante, bordes suaves) y latido
+          float corePulse = 0.5 + 0.5 * sin(time * 2.0 + r);
+          vAlpha = mix(0.9, 0.15, clamp(r / 35.0, 0.0, 1.0)) * (0.8 + 0.2 * corePulse) * mix(1.05, 0.72, armFracture);
+          
+          // Tonos más brillantes en el núcleo, más fríos en el exterior
+          vec3 coreColor = vec3(1.0, 0.9, 0.7); // Blanco cálido brillante
+          vec3 fracturedColor = mix(baseColor, vec3(0.72, 0.86, 1.0), armFracture * 0.45);
+          vColor = mix(coreColor, fracturedColor, clamp(r / 15.0, 0.0, 1.0));
+        }
+      `;
+
+      const fragmentShader = /* glsl */`
+        precision mediump float;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv - 0.5;
+          float r = length(p);
+          float alpha = smoothstep(0.55, 0.15, r) * vAlpha;
+          if (alpha < 0.002) discard;
+          gl_FragColor = vec4(vColor, alpha);
+        }
+      `;
+
+      const material = new THREE.ShaderMaterial({
+        uniforms, vertexShader, fragmentShader,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexColors: false
+      });
+
+      syncArmStateUniforms(material);
+
+      material.extensions = { derivatives: false, fragDepth: false, drawBuffers: false, shaderTextureLOD: false };
+
+      instancedMesh = new THREE.Mesh(baseGeo, material);
+      instancedMesh.frustumCulled = false;
+      scene.add(instancedMesh);
+    }
+
+    function applyGenetics(seed) {
+      const rng = mulberry32(seed);
+
+      const baseHue = rng();
+      const themeColors = [
+        new THREE.Color().setHSL(baseHue, 0.8, 0.6),
+        new THREE.Color().setHSL((baseHue + 0.15) % 1.0, 0.7, 0.5),
+        new THREE.Color().setHSL((baseHue + 0.5) % 1.0, 0.9, 0.7),
+        new THREE.Color().setHSL((baseHue + 0.8) % 1.0, 0.6, 0.8)
+      ];
+
+      const galRadius = randRange(rng, 20.0, 45.0);
+      currentTraits = buildGalaxyTraits(rng, galRadius);
+      currentVariationMode = currentTraits.variationMode;
+
+      if (currentVariationMode === 'spiralLegacy') {
+        currentTraits.numArms = Math.floor(rng() * 6) + 2;
+        currentTraits.twistFactor = rng() * 0.35 + 0.05;
+        currentTraits.galRadius = rng() * 25.0 + 20.0;
+        currentTraits.clusterCount = Math.floor(rng() * 25) + 5;
+        currentTraits.armPopulationRatio = 0.80;
+        currentTraits.bodyPopulationRatio = 0.0;
+        currentTraits.communityPopulationRatio = 0.20;
+        currentTraits.armAngularScatter = 0.15;
+      }
+
+      armStates = buildArmStates(seed, currentTraits.numArms);
+
+      if (currentVariationMode === 'spiralLegacy') {
+        armStates.forEach((state) => {
+          state.baseCohesion = clampValue(state.baseCohesion + 0.08, 0.16, 1.10);
+          state.baseFracture = clampValue(state.baseFracture * 0.45, 0.0, 1.0);
+          state.baseVerticality = clampValue(state.baseVerticality * 0.70, 0.0, 1.0);
+          state.cohesion = state.baseCohesion;
+          state.fracture = state.baseFracture;
+          state.verticality = state.baseVerticality;
+          state.targetCohesion = state.baseCohesion;
+          state.targetFracture = state.baseFracture;
+          state.targetVerticality = state.baseVerticality;
+          state.velCohesion = 0.0;
+          state.velFracture = 0.0;
+          state.velVerticality = 0.0;
+        });
+      }
+
+      setArmEventRng(seed);
+      resetArmMutationScheduler();
+      updateTraitsDisplay();
+      refreshMetadataExports();
+
+      const legacyGalRadius = currentVariationMode === 'spiralLegacy' ? currentTraits.galRadius : galRadius;
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const rand = rng();
+        let armId = i % currentTraits.numArms;
+        let x, y, z;
+
+        if (currentVariationMode === 'spiralLegacy') {
+          if (rand < 0.80) {
+            const r = Math.pow(rng(), 1.7) * legacyGalRadius;
+            const branchAngle = ((i % currentTraits.numArms) / currentTraits.numArms) * Math.PI * 2.0;
+            const spin = r * currentTraits.twistFactor;
+            const scatter = Math.pow(rng(), 2.2) * (rng() < 0.5 ? 1.0 : -1.0) * (2.0 + r * 0.08);
+            const angle = branchAngle + spin + scatter * 0.15;
+
+            x = Math.cos(angle) * r;
+            z = Math.sin(angle) * r;
+            y = Math.pow(rng(), 3.0) * (rng() < 0.5 ? 1.0 : -1.0) * (1.2 + r * 0.04);
+            armId = i % currentTraits.numArms;
+          } else {
+            const clusterId = i % currentTraits.clusterCount;
+            armId = clusterId % currentTraits.numArms;
+
+            const cRadius = (legacyGalRadius * 0.2) + (clusterId * (rng() * 0.5 + 0.5));
+            const cAngle = (clusterId / currentTraits.clusterCount) * Math.PI * 2.0;
+            const cx = Math.cos(cAngle) * cRadius;
+            const cz = Math.sin(cAngle) * cRadius;
+            const cy = Math.sin(cAngle * (rng() * 4.0 + 1.0)) * 5.0;
+
+            const localR = Math.pow(rng(), 2.5) * (rng() * 3.5 + 1.5);
+            const localTheta = rng() * Math.PI * 2.0;
+            const localPhi = Math.acos(2 * rng() - 1.0);
+            x = cx + Math.sin(localPhi) * Math.cos(localTheta) * localR;
+            y = cy + Math.cos(localPhi) * localR * 0.4;
+            z = cz + Math.sin(localPhi) * Math.sin(localTheta) * localR;
+          }
+        } else if (rand < currentTraits.armPopulationRatio) {
+          const r = Math.pow(rng(), currentTraits.armRadialBias) * (galRadius * currentTraits.armLength);
+          const branchAngle = (armId / currentTraits.numArms) * Math.PI * 2;
+          const spin = r * currentTraits.twistFactor;
+          const side = rng() < 0.5 ? -1 : 1;
+          const profile = Math.pow(rng(), currentTraits.armCoreBias);
+          const radialSpread = (0.35 + r * currentTraits.armSpreadScale) * profile;
+          const angle = branchAngle + spin + side * radialSpread * currentTraits.armAngularScatter;
+
+          const radialJitter = side * Math.pow(rng(), 2.6) * (0.15 + r * currentTraits.armRadialJitter);
+          const finalR = Math.max(0.03, r + radialJitter);
+
+          x = Math.cos(angle) * finalR;
+          z = Math.sin(angle) * finalR;
+
+          const ySpread = (0.35 + r * 0.032) * Math.pow(rng(), 2.2) * currentTraits.armVerticalSpread;
+          y = (rng() < 0.5 ? -1 : 1) * ySpread;
+        } else if (rand < currentTraits.armPopulationRatio + currentTraits.bodyPopulationRatio) {
+          const bodyR = Math.pow(rng(), 1.6) * (galRadius * currentTraits.bodyRadiusRatio);
+          const theta = rng() * Math.PI * 2.0;
+          const phi = Math.acos(2 * rng() - 1);
+          const radial = Math.sin(phi) * bodyR;
+
+          armId = Math.floor((theta / (Math.PI * 2.0)) * currentTraits.numArms) % currentTraits.numArms;
+
+          x = Math.cos(theta) * radial;
+          z = Math.sin(theta) * radial;
+          y = Math.cos(phi) * bodyR * currentTraits.bodyFlatness;
+        } else {
+          const clusterId = i % currentTraits.clusterCount;
+          armId = clusterId % currentTraits.numArms;
+          const cRadius = (galRadius * 0.16 + galRadius * currentTraits.armLength * 0.20) + (clusterId * (rng() * 0.45 + 0.35));
+          const cAngle = (clusterId / currentTraits.clusterCount) * Math.PI * 2.0;
+          const cx = Math.cos(cAngle) * cRadius;
+          const cz = Math.sin(cAngle) * cRadius;
+          const cy = Math.sin(cAngle * (rng() * 3.2 + 1.0)) * currentTraits.communityHeight;
+          const localR = Math.pow(rng(), 3.2) * (rng() * 2.1 + 0.7) * currentTraits.communityCompactness;
+          const localTheta = rng() * Math.PI * 2.0;
+          const localPhi = Math.acos(2 * rng() - 1);
+          x = cx + Math.sin(localPhi) * Math.cos(localTheta) * localR;
+          y = cy + Math.cos(localPhi) * localR * 0.30;
+          z = cz + Math.sin(localPhi) * Math.sin(localTheta) * localR;
+        }
+
+        offsetsArray[i * 3] = x;
+        offsetsArray[i * 3 + 1] = y;
+        offsetsArray[i * 3 + 2] = z;
+        armIdArray[i] = armId;
+
+        seedsArray[i] = rng();
+
+        const distToCenter = Math.sqrt(x * x + y * y + z * z);
+        const c = themeColors[i % themeColors.length].clone();
+        const coreWarmth = Math.max(0, 1.0 - (distToCenter / (legacyGalRadius * 0.4)));
+        c.lerp(new THREE.Color(1.0, 0.95, 0.8), coreWarmth * 0.85);
+
+        colorsArray[i * 3] = c.r;
+        colorsArray[i * 3 + 1] = c.g;
+        colorsArray[i * 3 + 2] = c.b;
+      }
+
+      baseGeo.attributes.offset.needsUpdate = true;
+      baseGeo.attributes.seed.needsUpdate = true;
+      baseGeo.attributes.baseColor.needsUpdate = true;
+      baseGeo.attributes.armId.needsUpdate = true;
+
+      if (instancedMesh && instancedMesh.material) {
+        syncArmStateUniforms(instancedMesh.material);
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const dt = Math.min(0.1, Math.max(0.0, t - previousAnimationTime));
+      previousAnimationTime = t;
+
+      updateMotionGovernor(t, dt);
+
+      const stepTempo = motionGovernor.timeWarp * motionGovernor.pauseGate;
+
+      if (isRunning) {
+        organismAge += dt;
+        organismTime += dt * stepTempo;
+      }
+
+      if (instancedMesh && instancedMesh.material && instancedMesh.material.uniforms) {
+        instancedMesh.material.uniforms.uTime.value = organismTime;
+        instancedMesh.material.uniforms.uSeparation.value = separation;
+        instancedMesh.material.uniforms.uRotationSpeed.value = motionGovernor.rotation;
+        instancedMesh.material.uniforms.uDispersion.value = motionGovernor.dispersion;
+        instancedMesh.material.uniforms.uWave.value = motionGovernor.wave;
+        instancedMesh.material.uniforms.uPlaneLift.value = motionGovernor.planeLift;
+        instancedMesh.material.uniforms.uPauseGate.value = motionGovernor.pauseGate;
+        instancedMesh.material.uniforms.uLegacyMix.value = currentVariationMode === 'spiralLegacy' ? 1.0 : 0.0;
+        if (isRunning) {
+          updateArmMutationSystem(organismTime, dt * stepTempo);
+        }
+        syncArmStateUniforms(instancedMesh.material);
+      }
+      if (controls) controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function setupControls() {
+      const sep = document.getElementById('separation');
+      const rot = document.getElementById('rotationSpeed');
+      const disp = document.getElementById('dispersion');
+      const wave = document.getElementById('waveIntensity');
+      sep.value = separation; rot.value = rotationSpeed; disp.value = dispersion; wave.value = waveIntensity;
+      updateSeedDisplay();
+      refreshMetadataExports();
+      sep.addEventListener('input', (e) => separation = parseFloat(e.target.value));
+      rot.addEventListener('input', (e) => rotationSpeed = parseFloat(e.target.value));
+      disp.addEventListener('input', (e) => dispersion = parseFloat(e.target.value));
+      wave.addEventListener('input', (e) => waveIntensity = parseFloat(e.target.value));
+      document.getElementById('playPauseBtn').addEventListener('click', () => {
+        isRunning = !isRunning;
+        document.getElementById('playPauseBtn').textContent = isRunning ? 'PAUSE' : 'PLAY';
+      });
+      document.getElementById('shuffleBtn').addEventListener('click', () => {
+        const previewSeedToken = `preview-${Math.floor(Math.random() * 1_000_000_000)}`;
+        setSeedFromSource(previewSeedToken);
+        organismTime = 0;
+        organismAge = 0;
+
+        applyGenetics(currentSeed);
+        applyVisualTraits();
+      });
+      const panel = document.getElementById('controlsPanel');
+      const toggle = document.getElementById('uiToggle');
+      panel.classList.toggle('hidden', !showUI);
+      toggle.textContent = showUI ? '[ HIDE UI ]' : '[ SHOW UI ]';
+      toggle.addEventListener('click', () => {
+        showUI = !showUI; panel.classList.toggle('hidden', !showUI); toggle.textContent = showUI ? '[ HIDE UI ]' : '[ SHOW UI ]';
+      });
+    }
+
+    function init() {
+      initThree();
+      setupControls();
+      exposeMetadataApi();
+      createInstancedGalaxy();
+      applyVisualTraits();
+      organismTime = 0;
+      organismAge = 0;
+      previousAnimationTime = clock.getElapsedTime();
+      const loading = document.getElementById('loading');
+      loading.textContent = '1,000,000 INSTANCED PARTICLES';
+      loading.classList.add('done');
+      setTimeout(() => loading.style.display = 'none', 800);
+      animate();
+    }
+
+    init();
+  </script>
+</body>
+
+</html>
